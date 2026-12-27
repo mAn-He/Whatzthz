@@ -1,10 +1,46 @@
-# 나무 이름 찾기
+# What's this? 나무 이름 찾기
 
-나무나 풀을 찍으면 이름을 알려주는 웹앱. 비상업용이다. **https://man-he.github.io/Whatzthz/**
+나무나 풀을 찍으면 이름을 알려주는 앱입니다.
 
-처음 한 번 218MB를 받으면 그다음부터는 휴대폰 브라우저 안에서 계산한다. 사진은 휴대폰 밖으로 나가지 않는다.
-결과는 틀릴 수 있다. 이 결과만 믿고 먹거나 약으로 쓰지 말 것.
+**👉 https://man-he.github.io/Whatzthz/**
 
-- 식별 모델: [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2)(MIT)를 4비트로 줄이고, iNaturalist 사진으로 분류층을 학습했다. 이 사진은 대부분 비상업 조건이다.
-- 자료: [WCVP](https://powo.science.kew.org/)(CC BY), [큐 유용식물 목록](https://doi.org/10.5063/F1CV4G34)(CC BY 4.0), [국립수목원 분포정보](https://www.data.go.kr/data/15165394/fileData.do), [Wikidata](https://www.wikidata.org/)(CC0)
-- 실행기: [ONNX Runtime Web](https://github.com/microsoft/onnxruntime)(MIT)
+처음 한 번 약 218MB를 내려받으면, 그다음부터는 휴대폰 브라우저 안에서 바로 작동합니다. 인터넷이 끊겨도 쓸 수 있고, 찍은 사진은 휴대폰 밖으로 나가지 않습니다. 처음 받으실 때는 와이파이 연결을 권해 드립니다.
+
+## 사용 방법
+
+1. 위 주소를 Safari나 Chrome으로 열고 카메라 사용을 허용해 주세요.
+2. **모델 받기**를 누르고 잠시 기다려 주세요.
+3. 나무 전체나 잎, 꽃, 줄기를 찍으면 이름과 학명, 원산지, 활용처를 보여 드립니다.
+
+결과가 애매할 때는 후보를 여러 개 보여 드립니다. 한 장 더 찍으면 더 정확해집니다.
+
+## 주의사항
+
+- 아직 학습을 이어가고 있어서 결과가 틀릴 수 있습니다. 참고용으로만 봐 주세요.
+- 이 결과만 믿고 식물을 먹거나 약재로 쓰시면 안 됩니다. 닮은 독초일 수 있습니다. 약은 꼭 의사나 약사와 상담해 주세요.
+- 비상업용으로 만든 앱입니다. 학습에 쓴 사진 대부분이 비상업 조건이라 상업적으로는 이용하실 수 없습니다.
+
+## 어떻게 만들었나요?
+
+**식별 모델**
+
+생물 사진과 학명을 함께 학습한 공개 모델 [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2)를 바탕으로 했습니다. 여기에 iNaturalist의 식물 사진 14만 2,377장(한국 7만 3,250장, 해외 6만 9,127장)으로 한국 식물 2,873종을 구분하는 분류층을 학습했습니다. 휴대폰에서도 돌아가도록 모델을 4비트로 줄였습니다.
+
+종을 고르게 담은 시험 사진 1,800장에서 첫 번째 답이 맞은 비율은 85.0%, 다섯 개 후보 안에 정답이 있던 비율은 95.8%였습니다. 사진이 적은 희귀한 식물은 이보다 많이 틀립니다.
+
+**실행 환경**
+
+[ONNX Runtime Web](https://github.com/microsoft/onnxruntime)을 활용해, 서버 없이 브라우저 안에서 모든 계산을 합니다.
+
+**사용한 자료**
+
+| 자료 | 쓰인 곳 | 이용 조건 |
+|---|---|---|
+| [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | 식별 모델 | MIT |
+| [iNaturalist](https://www.inaturalist.org/) | 학습 사진 | 사진마다 다르며 대부분 비상업 |
+| [WCVP (영국 큐 왕립식물원)](https://powo.science.kew.org/) | 학명, 원산지 | CC BY |
+| [유용식물 목록 (영국 큐 왕립식물원)](https://doi.org/10.5063/F1CV4G34) | 활용처 | CC BY 4.0 |
+| [국립수목원 식물 분포정보](https://www.data.go.kr/data/15165394/fileData.do) | 한국어 이름, 국내 분포 | 이용 제한 없음 |
+| [Wikidata](https://www.wikidata.org/) | 한국어·영어·일본어 이름 | CC0 |
+
+좋은 자료를 공개해 주신 분들께 감사드립니다.
