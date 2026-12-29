@@ -1,4 +1,4 @@
-// 사진 → 식물 후보. 모든 계산을 휴대폰 안에서 하며 사진은 어디로도 보내지 않는다.
+// 사진 → 식물 후보(목재 판정은 wood.js). 모든 계산을 휴대폰 안에서 하며 사진은 어디로도 보내지 않는다.
 const SIZE = 224, DIM = 768, MEAN = [.48145466, .4578275, .40821073], STD = [.26862954, .26130258, .27577711];
 const SURE = .9, UNKNOWN = .2;
 const url = f => new URL('model/' + f, import.meta.url).href;
@@ -84,18 +84,19 @@ async function start(progress = () => {}) {
 }
 
 const seen = new WeakMap();  // 한 장 더 찍을 때 앞 사진을 다시 계산하지 않는다
-export async function embed(blob) {
-  const { ort, session } = await load();
+// e: 사진 전체의 벡터, cells: 16×16칸마다의 벡터(목재 결함의 위치를 찾는 데 쓴다)
+export async function look(blob) {
+  const { ort, session, d } = await load();
   if (!seen.has(blob)) {
-    const { e } = await session.run({ x: new ort.Tensor('float32', await pixels(blob), [1, 3, SIZE, SIZE]) });
+    const out = await session.run({ x: new ort.Tensor('float32', await pixels(blob), [1, 3, SIZE, SIZE]) }), [e, cells] = session.outputNames.map(n => out[n]);
     const n = Math.sqrt(dot(e.data, e.data));
-    seen.set(blob, e.data.map(v => v / n));
+    seen.set(blob, { e: e.data.map(v => v / n), cells: cells.data, wood: d.wood });
   }
   return seen.get(blob);
 }
 
 export async function identify(photos) {
   const { d } = await load(), all = [];
-  for (const p of photos) all.push(await embed(p));
+  for (const p of photos) all.push((await look(p)).e);
   return rank(all, d);
 }

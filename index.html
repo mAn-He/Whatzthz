@@ -28,24 +28,31 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #guide{top:calc(20px + env(safe-area-inset-top));margin:0;font-weight:700;text-align:center;text-wrap:balance}
 #bar{bottom:calc(28px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 76px 1fr;align-items:center}
 #bar label{justify-self:start;padding:12px 0}
-#quit,#tall{padding:12px 0;border:0;background:none;color:inherit;text-shadow:inherit}
-#quit{justify-self:start}
-#tall,#count{grid-area:1/3;justify-self:end}
+#bar button:not(#shot){padding:12px 0;border:0;background:none;color:inherit;text-shadow:inherit}
+#shot{grid-area:2/2}
+#tools,#count{grid-area:2/3;justify-self:end}
+#mode{grid-column:1/-1;display:flex;justify-content:center;gap:32px;margin-bottom:12px}
+#mode [aria-pressed=true]{font-weight:700;box-shadow:inset 0 -2px #fff}
 #cross{position:fixed;left:50%;top:50%;width:56px;height:56px;margin:-28px;pointer-events:none;filter:drop-shadow(0 0 1px #000);background:linear-gradient(#fff,#fff) 50%/100% 2px no-repeat,linear-gradient(#fff,#fff) 50%/2px 100% no-repeat}
 #shot{height:76px;border-radius:50%;padding:0;background:none;border:3px solid #fff;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;transition:background-color .15s var(--ease)}
 #shot:active{background:#fff8}
 #count{font-variant-numeric:tabular-nums}
 .busy #shot{border-color:#fff #fff4 #fff4;animation:turn 1s linear infinite}
-.busy #bar label,.busy #count,.busy #tall{visibility:hidden}
+.busy #bar label,.busy #count,.busy #tools,.busy #mode{visibility:hidden}
 #get{position:fixed;left:24px;right:24px;bottom:calc(40px + env(safe-area-inset-bottom));height:52px;border:0;border-radius:8px;background:#fff;color:var(--ink)}
 
 /* 결과 */
 #out{position:fixed;inset:0;overflow-y:auto;background:var(--page);padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 #shots{display:flex;gap:2px;height:26vh}
 #shots:has(+#body .hung){height:44vh}
+#shots:empty{display:none}
 #shots img{flex:1;height:100%;object-fit:cover}
+#shots .mark{position:relative;height:auto;width:min(100%,44vh);aspect-ratio:1;margin:auto}
+#shots:has(.mark){height:auto;background:var(--ink)}
+#shots .mark>*{position:absolute;inset:0;width:100%;height:100%}
 #body{max-width:560px;margin:auto;padding:0 20px}
 h1{font-size:24px;line-height:1.3;font-weight:700;margin:20px 0 4px;text-wrap:balance;outline:0}
+h2{font-size:18px;line-height:1.4;font-weight:700;margin:24px 0 4px}
 p{margin:0}
 .lead{color:var(--soft)}
 
@@ -82,10 +89,16 @@ dd input{width:76px;height:44px;margin-right:8px;padding:0 12px;font:inherit;col
 .care{margin-top:16px}
 .src{font-size:13px;color:var(--soft);margin-top:12px}
 .src a{color:inherit}
+.defect{padding-left:12px;border-left:6px solid}
+.cuts{display:flex;gap:8px}
+.cuts figure{flex:1;margin:0}
+.cuts img{display:block;width:100%;border-radius:4px}
+.cuts figcaption{font-size:13px;color:var(--soft)}
 .rest>summary{padding:20px 0;font-weight:500;text-decoration:underline;text-underline-offset:4px}
 
+.facts>button{width:100%;margin-top:16px}
 #act{position:fixed;z-index:2;inset:auto 0 0;display:flex;gap:8px;justify-content:center;padding:12px 20px calc(16px + env(safe-area-inset-bottom));background:var(--page);border-top:1px solid var(--line)}
-#act button{flex:1;max-width:276px;height:48px;border:1px solid var(--ink);border-radius:8px;background:none;color:var(--ink);transition:transform .15s var(--ease)}
+#act button,.facts>button{flex:1;max-width:276px;height:48px;border:1px solid var(--ink);border-radius:8px;background:none;color:var(--ink);transition:transform .15s var(--ease)}
 #act button:active{transform:scale(.98)}
 #act #again{background:var(--ink);color:#fff}
 @keyframes turn{to{transform:rotate(1turn)}}
@@ -101,10 +114,10 @@ dd input{width:76px;height:44px;margin-right:8px;padding:0 12px;font:inherit;col
 <p id="guide" role="status">나무 전체나 잎, 꽃, 줄기를 찍어주세요.</p>
 <button id="get" hidden></button>
 <div id="bar">
+  <div id="mode"><button data-mode="plant" aria-pressed="true">나무 이름</button><button data-mode="wood">목재</button><button data-mode="tall">나무 높이</button></div>
   <label for="file" id="album">앨범</label>
-  <button id="quit" hidden>취소</button>
   <button id="shot" aria-label="사진 찍기"></button>
-  <button id="tall">높이 재기</button>
+  <button id="tools" hidden>함수율·휨</button>
   <span id="count"></span>
 </div>
 <input type="file" id="file" accept="image/*" multiple>
@@ -117,8 +130,9 @@ dd input{width:76px;height:44px;margin-right:8px;padding:0 12px;font:inherit;col
 <script type="module">
 import {identify,load,pending} from './identify.js';
 import {chest,elevation,measure} from './height.js';
-const $=i=>document.getElementById(i), MAX=5, START='나무 전체나 잎, 꽃, 줄기를 찍어주세요.';
-let photos=[], live=false, last=null, aim=null;
+import {emc,judge,warp} from './wood.js';
+const $=i=>document.getElementById(i), MAX=5, START='나무 전체나 잎, 꽃, 줄기를 찍어주세요.', WOOD='목재 표면을 가까이, 화면 가득 찍어주세요.';
+let photos=[], live=false, last=null, aim=null, mode='plant';
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null));return e};
 const inLang=(lang,text)=>{const e=el('span','',text);e.lang=lang;return e};
 const name=r=>r.ko||r.en||r.sci, match=p=>'일치도 '+(p>=.995?'99% 이상':Math.round(p*100)+'%');
@@ -129,7 +143,7 @@ async function prepare(){
   try{
     const mb=await pending();
     if(!mb)return await load();
-    ask('처음 한 번만 식별 모델을 받습니다. 와이파이에서 받으세요.',mb);
+    ask('한 번만 식별 모델을 받습니다. 와이파이에서 받으세요.',mb);
   }catch{ask('파일을 받지 못했습니다. 통신 상태를 확인하고 다시 받아주세요.')}
 }
 $('get').onclick=async()=>{
@@ -166,24 +180,25 @@ async function shoot(){
   photos.push(await shrink(v,v.videoWidth,v.videoHeight));send();
 }
 function busy(on){document.body.classList.toggle('busy',on);for(const i of['shot','file','native'])$(i).disabled=on}
-function back(msg){busy(false);aiming(null);$('still').hidden=$('out').hidden=true;$('guide').textContent=msg;$('count').textContent=photos.length?`${photos.length}장 찍음`:'';$('tall').hidden=photos.length>0}
+function back(msg){busy(false);aiming(null);$('still').hidden=$('out').hidden=true;$('guide').textContent=msg;$('count').textContent=photos.length?`${photos.length}장 찍음`:'';$('tools').hidden=mode!=='wood'}
 async function send(){
-  busy(true);$('guide').textContent='이름을 찾고 있습니다.';$('still').src=URL.createObjectURL(photos.at(-1));$('still').hidden=false;
-  try{last=await identify(photos)}
-  catch(e){console.error(e);photos.pop();return back('이름을 찾지 못했습니다. 다른 앱과 창을 닫고 다시 찍어주세요.')}
-  busy(false);show(last);
+  busy(true);$('guide').textContent=mode==='wood'?'목재를 살펴보고 있습니다.':'이름을 찾고 있습니다.';$('still').src=URL.createObjectURL(photos.at(-1));$('still').hidden=false;
+  try{if(mode==='wood'){const p=photos.at(-1);photos=[];return showWood(await judge(p),p)}last=await identify(photos)}
+  catch(e){console.error(e);photos.pop();return back('결과를 내지 못했습니다. 다른 앱과 창을 닫고 다시 찍어주세요.')}
+  finally{busy(false)}
+  show(last);
 }
 // 학명 옆에 읽는 법을 붙인다
 const latin=r=>el('span','',inLang('la',r.sci),r.pron_ko);
 function facts(r){
   const rows=[['영어 이름',r.en],['일본 이름',r.ja&&inLang('ja',r.ja)],['일본어 발음',inLang('ja',r.pron_ja)],['과·속',`${r.family}, ${r.genus}`],
-    ['종류',r.life],['기후',r.climate],['원산지',r.native.join(', ')],['국내 기록',r.provinces.join(', ')],['활용처',r.uses.filter(u=>u!=='독성').join(', ')],['명명자',r.author]];
+    ['종류',r.life],['기후',r.climate],['원산지',r.native.join(', ')],['국내 기록',r.provinces.join(', ')],['활용처',r.uses.filter(u=>u!=='독성').join(', ')],...(r.wood?[['목재 용도',r.wood.use],['목재 모습',r.wood.look],['목재 가공',r.wood.work]]:[]),['명명자',r.author]];
   const link=(t,u)=>{const a=el('a','',t);a.href=u;a.target='_blank';a.rel='noopener';return a};
   return el('div','facts',r.uses.includes('독성')?el('p','poison','독성이 보고된 식물입니다. 먹거나 맨손으로 만지지 마세요.'):null,
     el('dl','',...rows.map(([k,v])=>el('div','',el('dt','',k),el('dd',v?'':'none',v||'등록된 자료 없음')))),
     el('p','care','닮은 독초일 수 있습니다. 이 결과만 믿고 먹거나 약으로 쓰지 마세요.'),
     el('p','src','발음은 참고용입니다. 자료: ',link('WCVP','https://powo.science.kew.org/'),', ',link('큐 유용식물 목록','https://doi.org/10.5063/F1CV4G34'),
-      ' (CC BY 4.0), ',link('국립수목원 분포정보','https://www.data.go.kr/data/15165394/fileData.do'),', ',link('Wikidata','https://www.wikidata.org/'),'. 식별: BioCLIP 2'));
+      ' (CC BY 4.0), ',link('국립수목원 분포정보','https://www.data.go.kr/data/15165394/fileData.do'),', ',link('Wikidata','https://www.wikidata.org/'),...(r.wood?[', ',link('국립산림과학원 목재도감','https://www.data.go.kr/data/15042670/fileData.do')]:[]),'. 식별: BioCLIP 2'));
 }
 function tags(list,first){
   return el('div','tags',...list.map((r,i)=>{
@@ -208,7 +223,7 @@ function open(h,label,redo){
 }
 // 높이 재기: 밑동과 꼭대기를 차례로 겨눠 각도를 얻는다. 계산은 height.js
 function aiming(a){
-  aim=a;$('cross').hidden=$('quit').hidden=!a;$('album').hidden=$('tall').hidden=!!a;$('count').textContent='';
+  aim=a;$('cross').hidden=!a;$('album').hidden=!!a;$('count').textContent='';
   $('shot').ariaLabel=a?'여기로 정하기':'사진 찍기';
   (a?addEventListener:removeEventListener)('deviceorientation',tilt);
 }
@@ -217,14 +232,21 @@ function tilt(e){
   aim.tilt=elevation(e.beta,e.gamma);
   $('count').textContent=Math.round(aim.tilt)+'°';
 }
+function pick(m){
+  mode=m;photos=[];
+  for(const b of $('mode').children)b.ariaPressed=b.dataset.mode===m;
+}
+const start=(m,msg=m==='wood'?WOOD:START)=>{pick(m);back(msg)};
+// 아이폰은 버튼을 누른 순간에만 센서 허락을 물을 수 있다
+const sensor=async()=>await window.DeviceOrientationEvent?.requestPermission?.().catch(()=>'denied')!=='denied';
+const DENIED='동작 센서를 허용해야 잴 수 있습니다. 브라우저를 닫았다가 다시 열거나 사이트 설정에서 허용해 주세요.';
 async function tall(){
-  if(!live)return back('카메라를 켤 수 없어 높이를 잴 수 없습니다. 카메라 사용을 허용해 주세요.');
-  // 아이폰은 버튼을 누른 순간에만 센서 허락을 물을 수 있다
-  const ok=await window.DeviceOrientationEvent?.requestPermission?.().catch(()=>'denied');
-  if(ok==='denied')return back('동작 센서를 허용해야 높이를 잴 수 있습니다. 브라우저를 닫았다가 다시 열거나 사이트 설정에서 허용해 주세요.');
+  if(!live)return start('plant','카메라를 켤 수 없어 높이를 잴 수 없습니다. 카메라 사용을 허용해 주세요.');
+  if(!await sensor())return start('plant',DENIED);
   const mine={marks:[],shots:[]};
+  pick('tall');
   back('나무 높이만큼 떨어져 휴대폰을 가슴 높이로 들고, 밑동을 십자에 맞춰 눌러주세요.');aiming(mine);
-  setTimeout(()=>{if(aim===mine&&mine.tilt==null)back('이 기기에서는 기울기를 읽을 수 없어 높이를 잴 수 없습니다.')},2000);
+  setTimeout(()=>{if(aim===mine&&mine.tilt==null)start('plant','이 기기에서는 기울기를 읽을 수 없어 높이를 잴 수 없습니다.')},2000);
 }
 async function mark(){
   const a=aim,v=$('cam');
@@ -234,11 +256,14 @@ async function mark(){
   const shots=await Promise.all(a.shots);
   if(aim===a){aiming(null);showHeight(a.marks,shots)}
 }
+function field(id,label,unit,value,min,max,oninput){
+  const i=el('input'),l=el('label','',label);l.htmlFor=id;
+  Object.assign(i,{id,type:'number',inputMode:'decimal',min,max,step:'any',value,oninput});
+  return [i,el('div','',el('dt','',l),el('dd','',i,unit))];
+}
 function showHeight([base,top],shots){
   const h=el('h1'),lead=el('p','lead'),m=x=>x<10?x.toFixed(1):Math.round(x);h.tabIndex=-1;lead.role='status';
-  const field=(id,label,unit,value,min,max)=>{const i=el('input');Object.assign(i,{id,type:'number',inputMode:'decimal',min,max,step:'any',value,oninput:draw});
-    const l=el('label','',label);l.htmlFor=id;return [i,el('div','',el('dt','',l),el('dd','',i,unit))]};
-  const [far,farRow]=field('far','나무까지 거리','m','',.1,200),[cm,cmRow]=field('stature','내 키','cm',localStorage.stature??'',100,230),note=el('p','care');
+  const [far,farRow]=field('far','나무까지 거리','m','',.1,200,draw),[cm,cmRow]=field('stature','내 키','cm',localStorage.stature??'',100,230,draw),note=el('p','care');
   function draw(){
     const bad=[far,cm].some(i=>!i.validity.valid),phone=chest(cm.value);
     if(!bad)localStorage.stature=cm.value;  // 이 휴대폰에만 남는다
@@ -256,10 +281,68 @@ function showHeight([base,top],shots){
     el('p','src',`밑동 ${base.toFixed(1)}°, 꼭대기 ${top.toFixed(1)}°. 높이 = 거리 × (tan 꼭대기 − tan 밑동)`))));
   open(h,'다시 재기',tall);
 }
+// 목재: 표면 결함과 도감. 수종은 답하지 않는다(다른 곳에서 찍은 사진으로 시험하니 14~18%만 맞았다)
+const NOTE={옹이:'가지가 있던 자리입니다. 빠지거나 둘레가 갈라졌는지 손으로 확인해 주세요.',갈라짐:'마르면서 생긴 틈일 수 있습니다. 옆면과 단면까지 이어지는지 봐주세요.',송진:'송진이 고인 곳입니다. 칠이 겉돌거나 배어 나올 수 있습니다.'};
+function showWood(r,photo){
+  const found=r.defects?.map(d=>`${d.name} ${d.boxes.length}곳`),h=el('h1','',!found?'목재로 보이지 않습니다':found.length?found.join(', '):'눈에 띄는 결함이 없습니다');h.tabIndex=-1;
+  const img=el('img');img.src=URL.createObjectURL(photo);img.alt='찍은 목재 사진';
+  const svg=(tag,at)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in at)e.setAttribute(k,at[k]);return e};
+  const map=svg('svg',{viewBox:'0 0 16 16','aria-hidden':true});
+  for(const d of r.defects??[])for(const [x,y,width,height] of d.boxes)map.append(svg('rect',{x,y,width,height,rx:.2,fill:'none',stroke:d.color,'stroke-width':.15}));
+  $('shots').replaceChildren(el('div','mark',img,map));
+  $('body').replaceChildren(h,...(!found?[el('p','lead','목재 표면이 화면을 가득 채우게 다시 찍어주세요.')]:[
+    ...r.defects.map(d=>{const p=el('p','care defect',el('b','',d.name),' ',NOTE[d.name]);p.style.borderColor=d.color;return p}),
+    el('p','care','겉에 보이는 것만 찾습니다. 속이 썩었는지, 잘 말랐는지, 구조재로 안전한지는 사진으로 알 수 없습니다.'),
+    el('h2','','무슨 나무일까요?'),
+    el('p','','사진만으로는 자주 틀려서 앱이 나무 종류를 정해 드리지는 않습니다. 깨끗하게 자른 단면을 보고 아래에서 견줘 보세요.'),
+    ...[['환공재','큰 구멍이 나이테를 따라 줄지어 있습니다.'],['산공재','작은 구멍이 고르게 흩어져 있습니다.'],['방사공재','구멍이 바깥쪽으로 줄지어 있습니다.'],['침엽수재','구멍이 보이지 않습니다.']].map(([type,how])=>
+      el('details','rest',el('summary','',type),el('p','lead',how),...r.book.filter(w=>w.type===type).map(w=>
+        el('details','tag plain',el('summary','face',el('b','',w.ko),el('span','',w.look)),
+          el('div','facts',el('div','cuts',...w.photos.map(n=>{const i=el('img');i.loading='lazy';i.src=`wood/${n}.jpg`;i.alt=`${w.ko} ${n.endsWith('5')?'곧은결':'무늬결'}`;return el('figure','',i,el('figcaption','',n.endsWith('5')?'곧은결':'무늬결'))})),
+            el('dl','',...[['용도',w.use],['성질',w.strength],['가공',w.work]].map(([k,v])=>el('div','',el('dt','',k),el('dd','',v))))))))),
+    el('h2','','원목일까요, 무늬목일까요?'),
+    el('p','','모서리에서 윗면 무늬가 옆면까지 이어지면 원목입니다. 윗면에 얇은 층이 따로 보이면 무늬목이고, 똑같은 무늬가 되풀이되면 인쇄한 필름일 수 있습니다.'),
+    el('p','src','목재 자료: 국립산림과학원 주요수종목재도감. 결함 학습 사진: Kodytek 외 2022 (CC BY 4.0)')]));
+  open(h,'함수율·휨 재기',showTools);
+}
+function showTools(){
+  const h=el('h1','','함수율·휨 재기');h.tabIndex=-1;
+  const wet=el('p','care'),bend=el('p','care'),ends=[];wet.role=bend.role='status';
+  const dry=()=>{
+    const bad=[mc,temp,rh].some(i=>!i.validity.valid||!i.value);if(bad)return wet.textContent='함수율계로 잰 값을 넣어주세요.';
+    const e=emc(+temp.value,+rh.value),gap=mc.value-e;
+    wet.textContent=`이 온도와 습도에서는 약 ${e.toFixed(1)}%에서 멈춥니다. `+(gap>2?'지금은 그보다 젖어 있어, 마르면서 줄어들거나 휘고 갈라질 수 있습니다.':gap<-2?'지금은 그보다 말라 있어, 습기를 먹고 늘어날 수 있습니다.':'지금 상태가 여기에 잘 맞습니다.')
+      +(mc.value>20?' 20%를 넘으면 곰팡이가 피거나 썩을 수 있으니 바람이 통하게 말려주세요.':'');
+  };
+  const [mc,mcRow]=field('mc','함수율','%','',1,200,dry),[temp,tempRow]=field('temp','온도','℃',20,0,60,dry),[rh,rhRow]=field('rh','습도','%',50,5,95,dry);
+  const [len,lenRow]=field('len','판재 길이','m','',.4,10,draw),[wid,widRow]=field('wid','판재 너비','cm','',1,200,draw);
+  let now=null;
+  const go=el('button','','');go.onclick=async()=>{
+    if(!now){
+      if(!await sensor())return bend.textContent=DENIED;
+      ends.length=0;now=[];addEventListener('deviceorientation',feel);draw();
+      setTimeout(()=>{if(now&&!now.length){stop();bend.textContent='이 기기에서는 기울기를 읽을 수 없습니다.'}},2000);
+    }else if(now.length){ends.push([...now]);if(ends.length>1)stop();draw()}
+  };
+  function feel(e){if(!go.isConnected)return stop();if(e.beta!=null)now=[e.beta,e.gamma]}
+  function stop(){now=null;removeEventListener('deviceorientation',feel);go.textContent='다시 재기'}
+  function draw(){
+    if(now)return go.textContent=ends.length?'오른쪽 끝에서 재기':'왼쪽 끝에서 재기',bend.textContent=ends.length?'휴대폰을 돌리지 말고 그대로 오른쪽 끝으로 옮겨 놓고 눌러주세요.':'판재를 눕히고, 왼쪽 끝에 휴대폰 화면을 위로, 윗부분을 오른쪽으로 향하게 놓고 눌러주세요.';
+    if(ends.length<2)return;
+    if([len,wid].some(i=>!i.validity.valid||!i.value))return bend.textContent='판재 길이(0.4~10m)와 너비를 넣어주세요.';
+    const L=+len.value,{bow,twist}=warp(...ends,L,+wid.value),near=warp([.2,.2],[0,0],L,+wid.value),mm=v=>Math.abs(v).toFixed(1)+'mm';
+    bend.textContent=`휨: 가운데가 ${mm(bow)} ${bow>0?'솟았습니다':'꺼졌습니다'}. 비틀림: 한쪽 모서리가 ${mm(twist)} 들렸습니다. 센서가 0.2도 어긋나면 휨은 ${mm(near.bow)}, 비틀림은 ${mm(near.twist)}까지 달라집니다.`;
+  }
+  go.textContent='휨 재기 시작';dry();bend.textContent='휴대폰을 판재 양 끝에 놓아 기울기 차이로 잽니다. 케이스가 볼록하면 빼주세요.';
+  $('shots').replaceChildren();
+  $('body').replaceChildren(h,el('div','tag plain',el('div','facts',el('h2','','함수율'),el('dl','',mcRow,tempRow,rhRow),wet)),
+    el('div','tag plain',el('div','facts',el('h2','','휨과 비틀림'),el('dl','',lenRow,widRow),bend,go)));
+  open(h,'',null);$('again').hidden=true;
+}
 $('shot').onclick=shoot;
-$('tall').onclick=tall;
-$('quit').onclick=()=>back(START);
-$('new').onclick=()=>{photos=[];back(START)};
+$('mode').onclick=e=>{const m=e.target.dataset.mode;if(m)m==='tall'?tall():start(m)};
+$('tools').onclick=showTools;
+$('new').onclick=()=>start(mode==='tall'?'plant':mode);
 for(const i of['file','native'])$(i).onchange=e=>{add(e.target.files);e.target.value=''};
 // sw.js가 화면을 맡아야 통신 없이도 열리고 빨라진다. 첫 방문에만 등록하고 한 번 새로 연다
 const sw=navigator.serviceWorker;
