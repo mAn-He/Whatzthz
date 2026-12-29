@@ -28,11 +28,15 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #guide{top:calc(20px + env(safe-area-inset-top));margin:0;font-weight:700;text-align:center;text-wrap:balance}
 #bar{bottom:calc(28px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 76px 1fr;align-items:center}
 #bar label{justify-self:start;padding:12px 0}
+#quit,#tall{padding:12px 0;border:0;background:none;color:inherit;text-shadow:inherit}
+#quit{justify-self:start}
+#tall,#count{grid-area:1/3;justify-self:end}
+#cross{position:fixed;left:50%;top:50%;width:56px;height:56px;margin:-28px;pointer-events:none;filter:drop-shadow(0 0 1px #000);background:linear-gradient(#fff,#fff) 50%/100% 2px no-repeat,linear-gradient(#fff,#fff) 50%/2px 100% no-repeat}
 #shot{height:76px;border-radius:50%;padding:0;background:none;border:3px solid #fff;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;transition:background-color .15s var(--ease)}
 #shot:active{background:#fff8}
-#count{justify-self:end}
+#count{font-variant-numeric:tabular-nums}
 .busy #shot{border-color:#fff #fff4 #fff4;animation:turn 1s linear infinite}
-.busy #bar label,.busy #count{visibility:hidden}
+.busy #bar label,.busy #count,.busy #tall{visibility:hidden}
 #get{position:fixed;left:24px;right:24px;bottom:calc(40px + env(safe-area-inset-bottom));height:52px;border:0;border-radius:8px;background:#fff;color:var(--ink)}
 
 /* 결과 */
@@ -60,7 +64,7 @@ summary.face{display:grid;grid-template-columns:1fr auto;column-gap:16px}
 summary.face>*{grid-column:1/-1}
 summary.face>b{grid-column:1}
 summary.face .pct{grid-area:1/2;font-weight:500;line-height:26px;margin-right:8px;font-variant-numeric:tabular-nums}
-.tags .tag:first-child::before{content:none}
+.tags .tag:first-child::before,.plain::before{content:none}
 .tags .tag{animation:unfold .45s var(--ease) backwards;animation-delay:calc(var(--i)*50ms)}
 .hung{--up:50vh;margin-top:-88px;animation:hang .5s var(--ease)}
 .hung .face{padding:32px 24px 20px 32px}
@@ -73,6 +77,7 @@ dl div{display:grid;grid-template-columns:88px 1fr;gap:12px;padding:12px 0;borde
 dt{color:var(--soft)}
 dd{margin:0}
 .none{color:var(--soft)}
+dd input{width:88px;height:44px;margin-right:8px;padding:0 12px;font:inherit;color:inherit;background:var(--page);border:1px solid var(--wire);border-radius:6px}
 .poison{background:#f2c500;font-weight:500;border-radius:4px;padding:12px 16px;margin-top:16px}
 .care{margin-top:16px}
 .src{font-size:13px;color:var(--soft);margin-top:12px}
@@ -92,11 +97,14 @@ dd{margin:0}
 <body>
 <video id="cam" autoplay playsinline muted></video>
 <img id="still" alt="" hidden>
+<div id="cross" hidden></div>
 <p id="guide" role="status">나무 전체나 잎, 꽃, 줄기를 찍어주세요.</p>
 <button id="get" hidden></button>
 <div id="bar">
-  <label for="file">앨범</label>
+  <label for="file" id="album">앨범</label>
+  <button id="quit" hidden>취소</button>
   <button id="shot" aria-label="사진 찍기"></button>
+  <button id="tall">높이 재기</button>
   <span id="count"></span>
 </div>
 <input type="file" id="file" accept="image/*" multiple>
@@ -108,8 +116,9 @@ dd{margin:0}
 </main>
 <script type="module">
 import {identify,load,pending} from './identify.js';
+import {elevation,measure} from './height.js';
 const $=i=>document.getElementById(i), MAX=5, START='나무 전체나 잎, 꽃, 줄기를 찍어주세요.';
-let photos=[], live=false, last=null;
+let photos=[], live=false, last=null, aim=null, phone=1.5;
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null));return e};
 const inLang=(lang,text)=>{const e=el('span','',text);e.lang=lang;return e};
 const name=r=>r.ko||r.en||r.sci, match=p=>'일치도 '+(p>=.995?'99% 이상':Math.round(p*100)+'%');
@@ -151,12 +160,13 @@ async function add(files){
   if(picked.length)send();
 }
 async function shoot(){
+  if(aim)return mark();
   const v=$('cam');
   if(!live||!v.videoWidth)return $('native').click();
   photos.push(await shrink(v,v.videoWidth,v.videoHeight));send();
 }
 function busy(on){document.body.classList.toggle('busy',on);for(const i of['shot','file','native'])$(i).disabled=on}
-function back(msg){busy(false);$('still').hidden=$('out').hidden=true;$('guide').textContent=msg;$('count').textContent=photos.length?`${photos.length}장 찍음`:''}
+function back(msg){busy(false);aiming(null);$('still').hidden=$('out').hidden=true;$('guide').textContent=msg;$('count').textContent=photos.length?`${photos.length}장 찍음`:'';$('tall').hidden=photos.length>0}
 async function send(){
   busy(true);$('guide').textContent='이름을 찾고 있습니다.';$('still').src=URL.createObjectURL(photos.at(-1));$('still').hidden=false;
   try{last=await identify(photos)}
@@ -190,10 +200,63 @@ function show(d){
   else $('body').replaceChildren(h,
     el('p','lead',d.state==='unknown'?`${d.shoot}. 아래는 그나마 닮은 식물입니다.`:
       (d.genus.p>=.9&&top.p<.9?`${d.genus.name}속까지는 확실해 보입니다. `:'')+`${d.shoot}.`),tags(d.results,d.state!=='unknown'));
-  $('again').hidden=photos.length>=MAX;$('out').hidden=false;$('out').scrollTop=0;h.focus({preventScroll:true});
+  open(h,'한 장 더 찍기',()=>back(last.shoot+'.'));$('again').hidden=photos.length>=MAX;
+}
+function open(h,label,redo){
+  $('again').textContent=label;$('again').onclick=redo;$('again').hidden=false;
+  $('out').hidden=false;$('out').scrollTop=0;h.focus({preventScroll:true});
+}
+// 높이 재기: 밑동과 꼭대기를 차례로 겨눠 각도를 얻는다. 계산은 height.js
+function aiming(a){
+  aim=a;$('cross').hidden=$('quit').hidden=!a;$('album').hidden=$('tall').hidden=!!a;$('count').textContent='';
+  $('shot').ariaLabel=a?'여기로 정하기':'사진 찍기';
+  (a?addEventListener:removeEventListener)('deviceorientation',tilt);
+}
+function tilt(e){
+  if(e.beta==null)return;
+  aim.tilt=elevation(e.beta,e.gamma);
+  $('count').textContent=Math.round(aim.tilt)+'°';
+}
+async function tall(){
+  if(!live)return back('카메라를 켤 수 없어 높이를 잴 수 없습니다. 카메라 사용을 허용해 주세요.');
+  // 아이폰은 버튼을 누른 순간에만 센서 허락을 물을 수 있다
+  const ok=await window.DeviceOrientationEvent?.requestPermission?.().catch(()=>'denied');
+  if(ok==='denied')return back('동작 센서를 허용해야 높이를 잴 수 있습니다. 브라우저를 닫았다가 다시 열거나 사이트 설정에서 허용해 주세요.');
+  const mine={marks:[],shots:[]};
+  back('나무 높이만큼 떨어져 서서, 밑동을 십자에 맞추고 눌러주세요.');aiming(mine);
+  setTimeout(()=>{if(aim===mine&&mine.tilt==null)back('이 기기에서는 기울기를 읽을 수 없어 높이를 잴 수 없습니다.')},2000);
+}
+async function mark(){
+  const a=aim,v=$('cam');
+  if(a.tilt==null||a.marks.length>1)return;
+  a.marks.push(a.tilt);a.shots.push(shrink(v,v.videoWidth,v.videoHeight));
+  if(a.marks.length<2)return $('guide').textContent='같은 자리에서 꼭대기를 십자에 맞추고 눌러주세요.';
+  const shots=await Promise.all(a.shots);
+  if(aim===a){aiming(null);showHeight(a.marks,shots)}
+}
+function showHeight([base,top],shots){
+  const h=el('h1'),lead=el('p','lead'),m=x=>x<10?x.toFixed(1):Math.round(x);h.tabIndex=-1;lead.role='status';
+  const field=(id,label,value,max)=>{const i=el('input');Object.assign(i,{id,type:'number',inputMode:'decimal',min:.1,max,step:'any',value,oninput:draw});
+    const l=el('label','',label);l.htmlFor=id;return [i,el('div','',el('dt','',l),el('dd','',i,'m'))]};
+  const [far,farRow]=field('far','나무까지 거리','',200),[hold,holdRow]=field('hold','휴대폰 든 높이',phone,10);
+  function draw(){
+    const bad=[far,hold].some(i=>!i.validity.valid)||!hold.value;
+    if(!bad)phone=+hold.value;
+    const r=bad?{error:'거리는 200m, 휴대폰 높이는 10m 안에서 넣어주세요.'}:measure({base,top,phone,distance:+far.value});
+    far.placeholder=r.error||far.value?'':m(r.distance);
+    h.textContent=r.error?'높이를 구하지 못했습니다':`높이 약 ${m(r.height)}m`;
+    lead.textContent=r.error||`각도가 1도씩 어긋나면 ${m(r.low)}~${m(r.high)}m입니다.`;
+  }
+  draw();
+  $('shots').replaceChildren(...shots.map((p,i)=>{const g=el('img');g.src=URL.createObjectURL(p);g.alt=i?'꼭대기를 맞춘 화면':'밑동을 맞춘 화면';return g}));
+  $('body').replaceChildren(h,lead,el('div','tag plain',el('div','facts',el('dl','',farRow,holdRow),
+    el('p','care','거리를 줄자로 재서 넣으면 더 정확합니다. 비워 두면 평지라고 보고 휴대폰 든 높이로 거리를 구합니다.'),
+    el('p','src',`밑동 ${base.toFixed(1)}°, 꼭대기 ${top.toFixed(1)}°. 높이 = 거리 × (tan 꼭대기 − tan 밑동)`))));
+  open(h,'다시 재기',tall);
 }
 $('shot').onclick=shoot;
-$('again').onclick=()=>back(last.shoot+'.');
+$('tall').onclick=tall;
+$('quit').onclick=()=>back(START);
 $('new').onclick=()=>{photos=[];back(START)};
 for(const i of['file','native'])$(i).onchange=e=>{add(e.target.files);e.target.value=''};
 // sw.js가 화면을 맡아야 통신 없이도 열리고 빨라진다. 첫 방문에만 등록하고 한 번 새로 연다
