@@ -7,6 +7,9 @@ export function elevation(beta, gamma) {
   return Math.asin(-Math.cos(beta * r) * Math.cos(gamma * r)) / r;
 }
 
+// 키(cm)로 가슴 높이(m)를 어림한다. ANSUR II의 한국계 59명: 남 0.726, 여 0.711
+export const chest = stature => stature * .0072;
+
 // 거리를 재지 않았으면 휴대폰 높이와 밑동 각도로 거리를 구한다(평지일 때만 맞다)
 const solve = (base, top, phone, distance) => {
   const d = distance || phone / tan(-base);
